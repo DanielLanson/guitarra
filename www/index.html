@@ -40,7 +40,7 @@ main{max-width:980px;margin:0 auto;padding:16px}
   <h1>Cuaderno de guitarra</h1>
   <div class="tabs" role="tablist">
     <button role="tab" id="tabSongs" aria-selected="true">Canciones</button>
-    <button role="tab" id="tabChrom" aria-selected="false">Cromática</button>
+    <button role="tab" id="tabChrom" aria-selected="false">Escalas</button>
   </div>
 </header>
 <main>
@@ -253,6 +253,9 @@ main{max-width:980px;margin:0 auto;padding:16px}
 .play-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .chk2{display:flex;align-items:center;gap:6px;font-size:14px}
 .chk2 input{accent-color:var(--accent)}
+.board .ghost{fill:var(--line);pointer-events:none}
+.board .ghost.root{fill:var(--hi)}
+#scaleInfo b{color:var(--ink)}
 </style>
 <section id="chrom" hidden>
   <div class="panel">
@@ -263,6 +266,7 @@ main{max-width:980px;margin:0 auto;padding:16px}
         <button data-v="dedos" aria-pressed="false">Dedos 1-2-3-4 en las 6 cuerdas</button></div></div>
     </div>
     <div class="ctl" style="margin-top:10px">
+      <div class="fld" id="fScale"><span>Escala</span><select id="cScale" aria-label="Escala"></select></div>
       <div class="fld" id="fRoot"><span>Nota inicial</span><div class="seg" id="cRoot"></div></div>
       <div class="fld" id="fStr"><span>Cuerda de inicio</span><div class="seg" id="cStr">
         <button data-v="0" aria-pressed="true">6ª</button><button data-v="1" aria-pressed="false">5ª</button><button data-v="2" aria-pressed="false">4ª</button></div></div>
@@ -270,13 +274,15 @@ main{max-width:980px;margin:0 auto;padding:16px}
       <div class="fld" id="fPat" hidden><span>Patrón de dedos</span><div class="seg" id="cPat">
         <button data-v="1234" aria-pressed="true">1-2-3-4</button><button data-v="1324" aria-pressed="false">1-3-2-4</button><button data-v="1423" aria-pressed="false">1-4-2-3</button><button data-v="2143" aria-pressed="false">2-1-4-3</button></div></div>
     </div>
+    <p class="muted" id="scaleInfo" style="margin:10px 0 0;font-size:14px;line-height:1.5"></p>
     <div class="ctl" style="margin-top:10px">
       <div class="fld"><span>Dirección</span><div class="seg" id="cDir">
         <button data-v="asc" aria-pressed="true">Subir</button><button data-v="desc" aria-pressed="false">Bajar</button><button data-v="both" aria-pressed="false">Ida y vuelta</button></div></div>
       <div class="fld"><span>Nombres</span><div class="seg" id="cNot">
         <button data-v="abc" aria-pressed="true">C D E</button><button data-v="do" aria-pressed="false">Do Re Mi</button></div></div>
       <div class="fld"><span>Dentro del círculo</span><div class="seg" id="cLab">
-        <button data-v="nota" aria-pressed="true">Nota</button><button data-v="aux" aria-pressed="false" id="auxLab">Orden</button></div></div>
+        <button data-v="nota" aria-pressed="true">Nota</button><button data-v="grado" aria-pressed="false" id="gradoLab">Grado</button><button data-v="aux" aria-pressed="false" id="auxLab">Orden</button></div></div>
+      <div class="fld" id="fAll"><span>Mástil</span><label class="chk2"><input type="checkbox" id="showAll"> Ver toda la escala</label></div>
     </div>
   </div>
 
@@ -643,10 +649,80 @@ $('#tabChrom').onclick=()=>tab('chrom');
 
 /* ================= CROMÁTICA ================= */
 const OPEN=[40,45,50,55,59,64];
-const C={mode:'escala',root:4,sIdx:0,pos:1,pat:'1234',dir:'asc',not:'abc',lab:'nota',bpm:80,sub:1};
+const C={mode:'escala',scale:'pent_m',showAll:false,root:4,sIdx:0,pos:1,pat:'1234',dir:'asc',not:'abc',lab:'nota',bpm:80,sub:1};
 let steps=[], curStep=-1;
 const nmx=(pc,flat)=>(C.not==='abc'?(flat?N_F:N_S):(flat?L_F:L_S))[((pc%12)+12)%12];
 
+/* Escalas y arpegios: iv = semitonos desde la tónica, deg = grados (para escribir bien las notas), show = grados a mostrar si difieren */
+const SCALES={
+ chrom:{name:'Cromática (12 notas)',chrom:true,iv:[0,1,2,3,4,5,6,7,8,9,10,11],info:'Un semitono por vez. Para calentar y ganar independencia de dedos.'},
+ pent_m:{name:'Pentatónica menor',iv:[0,3,5,7,10],deg:['1','b3','4','5','b7'],info:'La más usada del rock y el blues: casi todos los solos salen de acá.'},
+ pent_M:{name:'Pentatónica mayor',iv:[0,2,4,7,9],deg:['1','2','3','5','6'],info:'Sonido abierto y alegre: country, rock sureño, pop. Es la menor corrida 3 trastes.'},
+ minor:{name:'Menor natural (eólica)',iv:[0,2,3,5,7,8,10],deg:['1','2','b3','4','5','b6','b7'],info:'La escala menor de la mayoría del rock y el pop. Va con los acordes de su tonalidad.'},
+ major:{name:'Mayor (jónica)',iv:[0,2,4,5,7,9,11],deg:['1','2','3','4','5','6','7'],info:'La referencia de todas las demás. Sonido alegre y estable.'},
+ dorian:{name:'Dórica',iv:[0,2,3,5,7,9,10],deg:['1','2','b3','4','5','6','b7'],info:'Menor con sexta mayor. Santana, funk, rock modal y jazz sobre acordes m7.'},
+ mixolydian:{name:'Mixolidia',iv:[0,2,4,5,7,9,10],deg:['1','2','3','4','5','6','b7'],info:'Mayor con séptima menor. Rock clásico y blues sobre acordes dominantes (A7, E7).'},
+ phrygian:{name:'Frigia',iv:[0,1,3,5,7,8,10],deg:['1','b2','b3','4','5','b6','b7'],info:'Menor con b2: sonido oscuro y español. Metal y flamenco.'},
+ harm_minor:{name:'Menor armónica',iv:[0,2,3,5,7,8,11],deg:['1','2','b3','4','5','b6','7'],info:'Menor con séptima mayor. Rock neoclásico y jazz; da tensión al V7 en tono menor.'},
+ blues_m:{name:'Blues menor',iv:[0,3,5,6,7,10],deg:['1','b3','4','b5','5','b7'],info:'Pentatónica menor más la b5, la «blue note». El sonido clásico del blues y del rock.'},
+ blues_M:{name:'Blues mayor',iv:[0,2,3,4,7,9],deg:['1','2','b3','3','5','6'],info:'Pentatónica mayor más la b3. Blues más dulce y rock and roll; se mezcla con la menor sobre acordes dominantes.'},
+ lydian:{name:'Lidia',iv:[0,2,4,6,7,9,11],deg:['1','2','3','#4','5','6','7'],info:'Mayor con #4: sonido flotante. Jazz sobre acordes maj7 y rock instrumental.'},
+ lydian_dom:{name:'Lidia dominante',iv:[0,2,4,6,7,9,10],deg:['1','2','3','#4','5','6','b7'],info:'Mixolidia con #4. Jazz sobre dominantes con #11 (7#11).'},
+ mel_minor:{name:'Menor melódica',iv:[0,2,3,5,7,9,11],deg:['1','2','b3','4','5','6','7'],info:'Menor con sexta y séptima mayores. Jazz sobre acordes m(maj7); de ella salen la lidia dominante y la alterada.'},
+ locrian:{name:'Locria',iv:[0,1,3,5,6,8,10],deg:['1','b2','b3','4','b5','b6','b7'],info:'Sobre acordes semidisminuidos (m7b5), típicos del II en un II-V-I menor.'},
+ altered:{name:'Alterada (superlocria)',iv:[0,1,3,4,6,8,10],deg:['1','b2','b3','b4','b5','b6','b7'],show:['1','b9','#9','3','b5','#5','b7'],info:'Sobre dominantes con tensiones alteradas (b9, #9, b5, #5): el V7alt del jazz.'},
+ dim_hw:{name:'Disminuida semitono-tono',iv:[0,1,3,4,6,7,9,10],deg:['1','b2','b3','3','#4','5','6','b7'],info:'Simétrica, 8 notas. Sobre dominantes 7b9 y 13b9.'},
+ dim_wh:{name:'Disminuida tono-semitono',iv:[0,2,3,5,6,8,9,11],deg:['1','2','b3','4','b5','b6','6','7'],info:'Simétrica, 8 notas. Sobre acordes disminuidos (dim7).'},
+ whole:{name:'Tonos enteros',iv:[0,2,4,6,8,10],deg:['1','2','3','#4','#5','b7'],info:'Todo en tonos. Sobre acordes aumentados y 7#5; sonido ambiguo.'},
+ bebop_dom:{name:'Bebop dominante',iv:[0,2,4,5,7,9,10,11],deg:['1','2','3','4','5','6','b7','7'],info:'Mixolidia con la séptima mayor de paso: cae en tiempo fuerte sobre notas del acorde. Frases bebop.'},
+ arp_maj:{name:'Mayor (1 3 5)',iv:[0,4,7],deg:['1','3','5'],info:'Arpegio de la tríada mayor.'},
+ arp_min:{name:'Menor (1 b3 5)',iv:[0,3,7],deg:['1','b3','5'],info:'Arpegio de la tríada menor.'},
+ arp_7:{name:'Séptima dominante (1 3 5 b7)',iv:[0,4,7,10],deg:['1','3','5','b7'],info:'Arpegio del acorde con séptima (A7, E7): la base del blues.'},
+ arp_maj7:{name:'Mayor 7 (1 3 5 7)',iv:[0,4,7,11],deg:['1','3','5','7'],info:'Arpegio de maj7.'},
+ arp_m7:{name:'Menor 7 (1 b3 5 b7)',iv:[0,3,7,10],deg:['1','b3','5','b7'],info:'Arpegio de m7.'},
+ arp_m7b5:{name:'Menor 7 b5 (1 b3 b5 b7)',iv:[0,3,6,10],deg:['1','b3','b5','b7'],info:'Arpegio del semidisminuido.'},
+ arp_dim7:{name:'Disminuido 7 (1 b3 b5 bb7)',iv:[0,3,6,9],deg:['1','b3','b5','6'],show:['1','b3','b5','bb7'],info:'Arpegio del acorde disminuido: todo en terceras menores.'},
+ arp_9:{name:'Novena dominante (1 3 5 b7 9)',open:true,iv:[0,4,7,10,14],deg:['1','3','5','b7','9'],info:'Arpegio de 9 (A9, E9), muy usado en funk y blues.'},
+ arp_m9:{name:'Menor 9 (1 b3 5 b7 9)',open:true,iv:[0,3,7,10,14],deg:['1','b3','5','b7','9'],info:'Arpegio de m9.'},
+ arp_maj9:{name:'Mayor 9 (1 3 5 7 9)',open:true,iv:[0,4,7,11,14],deg:['1','3','5','7','9'],info:'Arpegio de maj9.'}
+};
+const SCALE_GROUPS=[
+ ['Cromática',['chrom']],
+ ['Rock y pop',['pent_m','pent_M','minor','major','dorian','mixolydian','phrygian','harm_minor']],
+ ['Blues',['blues_m','blues_M']],
+ ['Jazz',['lydian','lydian_dom','mel_minor','locrian','altered','dim_hw','dim_wh','whole','bebop_dom']],
+ ['Arpegios y acordes de 7ª y 9ª',['arp_maj','arp_min','arp_7','arp_maj7','arp_m7','arp_m7b5','arp_dim7','arp_9','arp_m9','arp_maj9']]
+];
+const ROOT_NAMES=['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
+const INT=['1','b2','2','b3','3','4','b5','5','b6','6','b7','7'];
+const SOLN={C:'Do',D:'Re',E:'Mi',F:'Fa',G:'Sol',A:'La',B:'Si'};
+const conv=n=>C.not==='abc'?n:SOLN[n[0]]+n.slice(1);
+const stepName=st=>st.nm?conv(st.nm):nmx(st.p,st.flat);
+function spell(rootName,rootPc,iv,degStr){
+  const num=parseInt(degStr.replace(/[b#]/g,''),10), LET='CDEFGAB';
+  const letter=LET[(LET.indexOf(rootName[0])+num-1)%7];
+  let diff=(((rootPc+iv)%12-PCS[letter])%12+12)%12; if(diff>6) diff-=12;
+  const n=letter+(diff>0?'#'.repeat(diff):diff<0?'b'.repeat(-diff):'');
+  return {Cb:'B',Fb:'E','E#':'F','B#':'C'}[n]||n;
+}
+function scaleNotes(def){
+  const rn=ROOT_NAMES[C.root], show=def.show||def.deg;
+  return def.iv.map((iv,k)=>({nm:spell(rn,C.root,iv,def.deg[k]),dg:show[k],iv,k}));
+}
+/* Recorrido ordenado en el mástil: se queda en la cuerda mientras entre en 5 trastes y pasa a la siguiente. */
+function buildPath(root,sIdx,def){
+  const notes=scaleNotes(def);
+  if(!def.open) notes.push({...notes[0],iv:12,k:notes.length});
+  let s=sIdx, f0=(root-(OPEN[sIdx]%12)+12)%12, first=f0;
+  const p0=OPEN[sIdx]+f0, out=[];
+  notes.forEach((n,k)=>{
+    const p=p0+n.iv;
+    let f=p-OPEN[s];
+    if(k>0 && f-first>4 && s<5){ const nf=p-OPEN[s+1]; if(nf>=0){ s++; f=nf; first=nf; } }
+    out.push({s,f,nm:n.nm,dg:n.dg,k});
+  });
+  return out;
+}
 function buildScale(root,sIdx){
   let f=(root-(OPEN[sIdx]%12)+12)%12, s=sIdx, count=1;
   const out=[{s,f}];
@@ -662,11 +738,12 @@ function buildScale(root,sIdx){
 }
 function buildSteps(){
   let asc=[];
-  if(C.mode==='escala') asc=buildScale(C.root,C.sIdx);
+  if(C.mode==='escala'){ const def=SCALES[C.scale]; asc=def.chrom?buildScale(C.root,C.sIdx):buildPath(C.root,C.sIdx,def); }
   else { const pat=C.pat.split('').map(Number); for(let s=0;s<6;s++) for(const fg of pat) asc.push({s,f:C.pos+fg-1,fg}); }
   const up=asc.map(x=>({...x,flat:false})), dn=asc.slice().reverse().map(x=>({...x,flat:true}));
   let r; if(C.dir==='asc') r=up; else if(C.dir==='desc') r=dn; else r=up.concat(dn.slice(1));
   r.forEach(x=>{ x.p=OPEN[x.s]+x.f; });
+  if(C.mode==='escala'){ const base=OPEN[C.sIdx]+((C.root-(OPEN[C.sIdx]%12)+12)%12); r.forEach(x=>{ if(x.dg===undefined) x.dg=INT[((x.p-base)%12+12)%12]; }); }
   return r;
 }
 function seg(id,key,onchange){
@@ -680,21 +757,24 @@ function seg(id,key,onchange){
 function setPressed(id,v){ $(id).querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===String(v))); }
 function refresh(keepPlaying){
   if(!keepPlaying) stopPlay();
-  steps=buildSteps(); curStep=-1; drawAll();
+  steps=buildSteps(); curStep=-1; updateInfo(); drawAll();
   $('#nowNote').textContent='–';
   $('#nowDet').textContent='Tocá ▶ o hacé clic en un círculo del mástil para escuchar la nota.';
 }
 function drawRootChips(){
-  $('#cRoot').innerHTML=(C.not==='abc'?N_S:L_S).map((n,i)=>`<button data-v="${i}" aria-pressed="${i===C.root}">${n}</button>`).join('');
+  $('#cRoot').innerHTML=ROOT_NAMES.map((n,i)=>`<button data-v="${i}" aria-pressed="${i===C.root}">${esc(conv(n))}</button>`).join('');
 }
 function drawPosChips(){
   let h=''; for(let p=1;p<=11;p++) h+=`<button data-v="${p}" aria-pressed="${p===C.pos}">${p}</button>`; $('#cPos').innerHTML=h;
 }
 function applyMode(){
   const e=C.mode==='escala';
+  $('#fScale').hidden=!e; $('#fAll').hidden=!e; $('#gradoLab').hidden=!e;
   $('#fRoot').hidden=!e; $('#fStr').hidden=!e; $('#fPos').hidden=e; $('#fPat').hidden=e;
   $('#auxLab').textContent=e?'Orden':'Dedo';
-  if(C.lab==='aux') setPressed('#cLab','aux');
+  if(!e&&C.lab==='grado') C.lab='nota';
+  setPressed('#cLab',C.lab);
+  updateInfo();
 }
 seg('#cMode','mode',v=>{ C.mode=v; applyMode(); refresh(); });
 $('#cRoot').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; C.root=+b.dataset.v; drawRootChips(); refresh(); });
@@ -702,9 +782,22 @@ $('#cPos').addEventListener('click',e=>{ const b=e.target.closest('button'); if(
 seg('#cStr','',v=>{ C.sIdx=+v; refresh(); });
 seg('#cPat','',v=>{ C.pat=v; refresh(); });
 seg('#cDir','',v=>{ C.dir=v; refresh(); });
-seg('#cNot','',v=>{ C.not=v; drawRootChips(); drawAll(); });
+seg('#cNot','',v=>{ C.not=v; drawRootChips(); updateInfo(); drawAll(); });
 seg('#cLab','',v=>{ C.lab=v; drawAll(); });
 seg('#cSub','',v=>{ C.sub=+v; });
+function updateInfo(){
+  const el=$('#scaleInfo');
+  if(C.mode!=='escala'){ el.hidden=true; return; }
+  el.hidden=false;
+  const d=SCALES[C.scale];
+  if(d.chrom){ el.innerHTML='<b>'+esc(d.name)+'</b><br>'+esc(d.info); return; }
+  const ns=scaleNotes(d);
+  el.innerHTML='<b>'+esc(d.name)+' de '+esc(conv(ROOT_NAMES[C.root]))+':</b> '+ns.map(n=>esc(conv(n.nm))).join(' ')+'<br>Grados: '+ns.map(n=>esc(n.dg)).join(' ')+'<br>'+esc(d.info);
+}
+$('#cScale').innerHTML=SCALE_GROUPS.map(([g,ks])=>`<optgroup label="${esc(g)}">`+ks.map(k=>`<option value="${k}">${esc(SCALES[k].name)}</option>`).join('')+'</optgroup>').join('');
+$('#cScale').value=C.scale;
+$('#cScale').onchange=e=>{ C.scale=e.target.value; refresh(); };
+$('#showAll').onchange=e=>{ C.showAll=e.target.checked; drawAll(); };
 $('#bpm').oninput=e=>{ C.bpm=+e.target.value; $('#bpmVal').textContent=C.bpm; };
 
 /* Mástil */
@@ -723,11 +816,18 @@ function drawBoard(){
   const seen=new Map();
   steps.forEach((st,i)=>{ const k=st.s+'-'+st.f; if(!seen.has(k)) seen.set(k,{st,first:i}); });
   const cs=steps[curStep];
+  if(C.mode==='escala'&&C.showAll&&!SCALES[C.scale].chrom){
+    const pcs=new Set(SCALES[C.scale].iv.map(iv=>(C.root+iv)%12));
+    for(let s=0;s<6;s++) for(let f=0;f<=maxF;f++){
+      const pc=(OPEN[s]+f)%12;
+      if(pcs.has(pc)&&!seen.has(s+'-'+f)) g+=`<circle class="ghost${pc===C.root?' root':''}" cx="${x(f)}" cy="${y(s)}" r="${pc===C.root?7:5}"/>`;
+    }
+  }
   seen.forEach(({st,first},k)=>{
     const isCur=cs&&cs.s===st.s&&cs.f===st.f;
     const done=curStep>=0&&steps.slice(0,curStep).some(z=>z.s===st.s&&z.f===st.f);
     const root=C.mode==='escala'&&(st.p%12)===C.root;
-    let label; if(C.lab==='nota') label=nmx(st.p,st.flat); else if(C.mode==='dedos') label=st.fg; else label=first+1;
+    let label; if(C.lab==='nota') label=stepName(st); else if(C.lab==='grado') label=st.dg; else if(C.mode==='dedos') label=st.fg; else label=first+1;
     g+=`<g data-s="${st.s}" data-f="${st.f}"><circle class="dot${root?' root':''}${done?' done':''}${isCur?' cur':''}" cx="${x(st.f)}" cy="${y(st.s)}" r="${isCur?15:13}"/><text class="lb${isCur?' cur':''}" x="${x(st.f)}" y="${y(st.s)+4}">${esc(label)}</text></g>`;
   });
   g+='</svg>'; $('#board').innerHTML=g;
@@ -736,13 +836,13 @@ $('#board').addEventListener('click',e=>{
   const g=e.target.closest('g[data-s]'); if(!g) return;
   ensureAC(); const s=+g.dataset.s, f=+g.dataset.f;
   pluck(OPEN[s]+f,ac.currentTime+0.01);
-  describe({s,f,p:OPEN[s]+f,flat:false,fg:null});
+  describe(steps.find(x=>x.s===s&&x.f===f)||{s,f,p:OPEN[s]+f,flat:false,fg:null});
 });
 function drawStrip(){
-  $('#strip').innerHTML=steps.map((st,i)=>`<div class="nt${i===curStep?' cur':''}${i<curStep?' done':''}">${esc(nmx(st.p,st.flat))}<small>${6-st.s}ª·${st.f}</small></div>`).join('');
+  $('#strip').innerHTML=steps.map((st,i)=>`<div class="nt${i===curStep?' cur':''}${i<curStep?' done':''}">${esc(stepName(st))}<small>${6-st.s}ª·${st.f}</small></div>`).join('');
 }
 function describe(st){
-  $('#nowNote').textContent=nmx(st.p,st.flat);
+  $('#nowNote').textContent=stepName(st);
   $('#nowDet').innerHTML=`Cuerda <b>${6-st.s}ª</b> · Traste <b>${st.f===0?'al aire':st.f}</b>`+(st.fg&&C.mode==='dedos'?` · Dedo <b>${st.fg}</b>`:'');
 }
 function drawAll(){ drawBoard(); drawStrip(); }
