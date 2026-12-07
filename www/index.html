@@ -429,6 +429,9 @@ function parseSong(text){
     let m;
     if(/^\s*\{/.test(l)) continue;
     if((m=/^\s*\[([^\]]+)\]\s*$/.exec(l)) && !isChordTok(m[1])){ out.push({t:'sec',text:m[1]}); continue; }
+    if((m=/^\s*\[([^\]]+)\]\s+(.+)$/.exec(l)) && !isChordTok(m[1]) && isChordLine(m[2])){
+      out.push({t:'sec',text:m[1]}); out.push({t:'ln',segs:pairSegs(m[2],'')}); continue;
+    }
     if((m=/^\s*([A-Za-zÁÉÍÓÚáéíóúñ0-9 \-]{2,24}):\s*(.*)$/.exec(l)) && (!m[2] || isChordLine(m[2])) && !isChordTok(m[1].trim())){
       out.push({t:'sec',text:m[1].trim()});
       if(m[2]) out.push({t:'ln',segs:pairSegs(m[2],'')});
