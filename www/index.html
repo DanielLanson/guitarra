@@ -150,8 +150,11 @@ main{max-width:980px;margin:0 auto;padding:16px}
 .dock-in{max-width:980px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
 .dock .speed{display:flex;align-items:center;gap:8px;flex:1;min-width:150px;font-size:13px;color:var(--muted)}
 .dock .speed input{flex:1;accent-color:var(--accent)}
-#pop{position:fixed;left:16px;bottom:calc(var(--dockh,70px) + 8px);z-index:7;background:var(--surface);border:1px solid var(--chord);border-radius:12px;padding:6px 8px 4px;width:120px;box-shadow:0 6px 24px rgba(0,0,0,.18)}
-#pop .x2{position:absolute;top:2px;right:4px;border:0;background:none;font-size:16px;color:var(--muted);line-height:1}
+#pop{position:fixed;z-index:8;width:170px;background:var(--surface);border:2px solid var(--chord);border-radius:14px;padding:8px 10px 6px;box-shadow:0 8px 28px rgba(0,0,0,.28)}
+#pop .x2{position:absolute;top:4px;right:6px;border:0;background:none;font-size:20px;color:var(--muted);line-height:1;padding:2px 6px}
+#pop .dn{font-size:22px}
+#sheet .ch[data-c]{cursor:pointer;border-bottom:2px dotted color-mix(in srgb,var(--chord) 55%,transparent)}
+#sheet .ch.sel{background:var(--chord);color:var(--bg);border-radius:6px;border-bottom-color:transparent}
 #pop .dg{border:0;width:100%;background:none}
 #sheet .ch.play{background:var(--chord);color:var(--bg);border-radius:6px;padding-left:.3em;margin-right:.2em}
 .listen{max-width:980px;margin:10px auto 0;padding-top:10px;border-top:1px solid var(--line);display:grid;gap:12px;max-height:45vh;overflow:auto}
@@ -468,7 +471,7 @@ function applyTabs(){
   $('#songs').hidden=onChrom||view==='read'; $('#chrom').hidden=!onChrom; $('#reader').hidden=onChrom||view!=='read';
   $('#listView').hidden=view!=='list'; $('#editView').hidden=view!=='edit';
 }
-function showView(v){ view=v; if(v!=='read'){ stopScroll(); chordsStop(); $('#aud').pause(); } applyTabs(); window.scrollTo(0,0); }
+function showView(v){ view=v; if(v!=='read'){ stopScroll(); chordsStop(); closePop(); $('#aud').pause(); } applyTabs(); window.scrollTo(0,0); }
 let query='', sampleFn=null, aiRes=null;
 const norm=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 function renderList(){
@@ -523,7 +526,7 @@ function openSong(id){
   renderSong(); showView('read');
 }
 function renderSong(){
-  chordsStop();
+  chordsStop(); closePop();
   const lines=parseSong(cur.text), used=[], seen=new Set(); let html='';
   const tc=c=>transposeChord(c,trans,flats);
   lines.forEach(L=>{
@@ -534,7 +537,7 @@ function renderSong(){
       html+='<div class="ln" data-ln>';
       L.segs.forEach(s=>{
         let top;
-        if(s.chord){ const n=tc(s.chord); if(!seen.has(n)){ seen.add(n); used.push(n); } top=`<span class="ch" data-c="${esc(n)}">${esc(n)}</span>`; }
+        if(s.chord){ const n=tc(s.chord); if(!seen.has(n)){ seen.add(n); used.push(n); } top=`<span class="ch" data-c="${esc(n)}" tabindex="0" role="button" aria-label="Ver diagrama de ${esc(n)}">${esc(n)}</span>`; }
         else if(s.mark) top=`<span class="ch mk">${esc(s.mark)}</span>`;
         else top='<span class="ch">&nbsp;</span>';
         html+=`<span class="sg">${top}<span class="ly">${esc(s.text)}</span></span>`;
@@ -560,13 +563,44 @@ function markLine(i,scroll){
   document.querySelectorAll('#dgBar .dg').forEach(d=>d.classList.toggle('on',names.has(d.dataset.c)));
   if(scroll) window.scrollTo({top:on.getBoundingClientRect().top+window.scrollY-window.innerHeight*0.38,behavior:'smooth'});
 }
+let popAnchor=null, popName='';
+function closePop(){
+  const pop=$('#pop'); if(pop) pop.hidden=true;
+  document.querySelectorAll('#sheet .ch.sel').forEach(x=>x.classList.remove('sel'));
+  popAnchor=null; popName='';
+}
+function placePop(){
+  if(!popAnchor||!document.body.contains(popAnchor)){ closePop(); return; }
+  const pop=$('#pop'), r=popAnchor.getBoundingClientRect(), pw=pop.offsetWidth, ph=pop.offsetHeight;
+  const left=Math.max(8,Math.min(window.innerWidth-pw-8,r.left+r.width/2-pw/2));
+  let top=r.top-ph-8; if(top<8) top=r.bottom+8;
+  pop.style.left=left+'px'; pop.style.top=top+'px'; pop.style.bottom='auto';
+}
+function openPop(name,anchor){
+  if(popName===name&&popAnchor===anchor){ closePop(); return; }
+  closePop();
+  popName=name; popAnchor=anchor;
+  if(anchor.classList.contains('ch')) anchor.classList.add('sel');
+  $('#popBody').innerHTML=diagram(name);
+  $('#pop').hidden=false; placePop();
+}
 $('#sheet').addEventListener('click',e=>{
   const ch=e.target.closest('.ch[data-c]'), ln=e.target.closest('[data-ln]');
   if(ln){ markLine([...document.querySelectorAll('#sheet [data-ln]')].indexOf(ln),false); }
-  if(ch){ $('#popBody').innerHTML=diagram(ch.dataset.c); $('#pop').hidden=false; }
+  if(ch) openPop(ch.dataset.c,ch);
 });
-$('#popX').onclick=()=>{ $('#pop').hidden=true; };
-$('#dgBar').addEventListener('click',e=>{ const d=e.target.closest('.dg'); if(d){ $('#popBody').innerHTML=diagram(d.dataset.c); $('#pop').hidden=false; }});
+$('#sheet').addEventListener('keydown',e=>{
+  if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('.ch[data-c]')){ e.preventDefault(); e.target.click(); }
+});
+$('#popX').onclick=closePop;
+$('#dgBar').addEventListener('click',e=>{ const d=e.target.closest('.dg'); if(d) openPop(d.dataset.c,d); });
+document.addEventListener('click',e=>{
+  if(!popAnchor) return;
+  if(e.target.closest('#pop')||e.target.closest('.ch[data-c]')||e.target.closest('#dgBar .dg')) return;
+  closePop();
+});
+window.addEventListener('scroll',()=>{ if(popAnchor) placePop(); },{passive:true});
+window.addEventListener('resize',()=>{ if(popAnchor) placePop(); });
 $('#rBack').onclick=()=>{ showView('list'); };
 $('#rEdit').onclick=()=>openEditor(cur.id);
 $('#tUp').onclick=()=>{ trans=((trans+1+12)%12); if(trans>6) trans-=12; renderSong(); };
