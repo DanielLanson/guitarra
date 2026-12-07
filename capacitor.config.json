@@ -1,0 +1,8 @@
+{
+  "appId": "ar.guitarra.cuaderno",
+  "appName": "Cuaderno de guitarra",
+  "webDir": "www",
+  "plugins": {
+    "CapacitorHttp": { "enabled": true }
+  }
+}
