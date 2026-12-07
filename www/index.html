@@ -22,6 +22,7 @@ button{cursor:pointer}
 </style>
 <style>
 .app-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--surface)}
+.ver{font-family:var(--body);font-size:11px;font-weight:500;color:var(--muted);margin-left:4px}
 .app-head h1{margin:0;font-family:var(--display);font-size:22px;letter-spacing:-.01em}
 .tabs{display:flex;gap:4px;background:var(--bg);padding:3px;border-radius:10px;border:1px solid var(--line)}
 .tabs button{border:0;background:transparent;padding:7px 14px;border-radius:8px;font-weight:600;color:var(--muted)}
@@ -37,7 +38,7 @@ main{max-width:980px;margin:0 auto;padding:16px}
 </head>
 <body>
 <header class="app-head">
-  <h1>Cuaderno de guitarra</h1>
+  <h1>Cuaderno de guitarra <small id="ver" class="ver"></small></h1>
   <div class="tabs" role="tablist">
     <button role="tab" id="tabSongs" aria-selected="true">Canciones</button>
     <button role="tab" id="tabChrom" aria-selected="false">Escalas</button>
@@ -139,6 +140,7 @@ main{max-width:980px;margin:0 auto;padding:16px}
 #sheet{padding:10px 0 calc(var(--dockh,70px) + 90px);font-size:var(--fs,18px)}
 #sheet .sec{margin:1.1em 0 .35em;font-weight:700;font-size:.8em;text-transform:uppercase;letter-spacing:.08em;color:var(--accent)}
 #sheet .gap{height:.6em}
+#sheet .notice{margin:8px 0;padding:10px 12px;border:1px dashed var(--chord);border-radius:10px;font-size:14px;color:var(--muted)}
 #sheet .ln{display:flex;flex-wrap:wrap;align-items:flex-end;padding:2px 6px;margin:0 -6px;border-radius:8px;border-left:3px solid transparent;cursor:pointer}
 #sheet .ln.on{background:color-mix(in srgb,var(--hi) 18%,transparent);border-left-color:var(--hi)}
 #sheet .sg{display:inline-flex;flex-direction:column}
@@ -332,18 +334,26 @@ const N_F=['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
 const L_S=['Do','Do#','Re','Re#','Mi','Fa','Fa#','Sol','Sol#','La','La#','Si'];
 const L_F=['Do','Reb','Re','Mib','Mi','Fa','Solb','Sol','Lab','La','Sib','Si'];
 const PCS={C:0,D:2,E:4,F:5,G:7,A:9,B:11};
-const rootPc=r=>((PCS[r[0]]+(r[1]==='#'?1:r[1]==='b'?-1:0))+12)%12;
-const CHORD_RE=/^([A-G][#b]?)((?:maj|min|m|M|dim|aug|sus|add|°|\+|-|ø)?[0-9]*(?:(?:sus|add|maj|b|#|\+|-)?[0-9]+)*(?:\([^)]*\))?)(?:\/([A-G][#b]?))?$/;
+const SOLF={Do:0,Re:2,Mi:4,Fa:5,Sol:7,La:9,Si:11};
+const rootPc=r=>{
+  const m=/^(Do|Re|Mi|Fa|Sol|La|Si|[A-G])([#b]?)$/.exec(r);
+  const b=SOLF[m[1]]!==undefined?SOLF[m[1]]:PCS[m[1]];
+  return ((b+(m[2]==='#'?1:m[2]==='b'?-1:0))+12)%12;
+};
+const RT='(?:Do|Re|Mi|Fa|Sol|La|Si|[A-G])';
+const CHORD_RE=new RegExp('^('+RT+'[#b]?)((?:maj|min|dim|aug|sus|add|m|M|°|º|ø|\\+|-)*[0-9]*(?:(?:maj|M|sus|add|dim|aug|m|b|#|\\+|-|°|º)*[0-9]+)*(?:maj|M|\\+|°|º)?(?:\\/[0-9]+)?(?:\\([^)]*\\))?)(?:\\/('+RT+'[#b]?))?$');
 const isChordTok=t=>CHORD_RE.test(t);
+const IGNORE_TOK=/^(\||\|\||\/|:|\(?x\d+\)?|\(?\d+x\)?|-+|\.+|\(|\)|%|\*|~|N\.?C\.?|\.\.\.)$/i;
 function isChordLine(s){
   const toks=s.trim().split(/\s+/).filter(Boolean); if(!toks.length) return false;
-  let n=0;
-  for(const t of toks){ if(isChordTok(t)) n++; else if(!/^(\||\/|x\d+|\d+x|-+|\.+|\(|\)|%|N\.?C\.?)$/i.test(t)) return false; }
-  return n>0;
+  let n=0, other=0;
+  for(const t of toks){ if(isChordTok(t)) n++; else if(!IGNORE_TOK.test(t)) other++; }
+  return n>0 && other/(n+other)<=0.25;
 }
 function transposeChord(ch,n,flats){
   const m=CHORD_RE.exec(ch); if(!m) return ch;
-  const nm=r=>(flats?N_F:N_S)[(rootPc(r)+n+120)%12];
+  const sol=/^(Do|Re|Mi|Fa|Sol|La|Si)/.test(m[1]);
+  const nm=r=>(sol?(flats?L_F:L_S):(flats?N_F:N_S))[(rootPc(r)+n+120)%12];
   return nm(m[1])+m[2]+(m[3]?'/'+nm(m[3]):'');
 }
 
@@ -362,8 +372,9 @@ const EF={'':[0,2,2,1,0,0],m:[0,2,2,0,0,0],'7':[0,2,0,1,0,0],m7:[0,2,0,0,0,0],ma
 const AF={'':[-1,0,2,2,2,0],m:[-1,0,2,2,1,0],'7':[-1,0,2,0,2,0],m7:[-1,0,2,0,1,0],maj7:[-1,0,2,1,2,0]};
 function qual(q){
   q=q||'';
-  if(/dim|°|ø|aug|\+/.test(q)) return null;
-  if(/^(maj7|M7)/.test(q)) return 'maj7';
+  if(/dim|°|º|ø|aug|\+/.test(q)) return null;
+  if(/^(maj7|M7|7M|Δ|△)/.test(q)) return 'maj7';
+  if(/^4$/.test(q)) return 'sus4';
   if(/^(m|min|-)/.test(q) && !/^maj/.test(q)) return /^(m|min|-)7/.test(q)?'m7':'m';
   if(/^sus2/.test(q)) return 'sus2';
   if(/^sus/.test(q)) return 'sus4';
@@ -526,7 +537,7 @@ $('#eDelete').onclick=function(){
 function openSong(id){
   cur=songs.find(x=>x.id===id); if(!cur) return;
   trans=0; lineIdx=-1;
-  flats=/(^|\s|\[)[A-G]b/.test(cur.text);
+  flats=/(^|[\s\[])(?:[A-G]|Re|Mi|Sol|La|Si)b/.test(cur.text);
   $('#rTitle').textContent=cur.title; $('#rArtist').textContent=cur.artist||'';
   $('#pop').hidden=true;
   renderSong(); showView('read');
@@ -551,6 +562,7 @@ function renderSong(){
       html+='</div>';
     }
   });
+  if(!used.length) html='<div class="notice">No encontré acordes en esta canción. Se reconocen cuando están en una línea sobre la letra o entre corchetes, por ejemplo [Am]. Podés editarla con el botón «Editar».</div>'+html;
   $('#sheet').innerHTML=html;
   $('#dgBar').innerHTML=used.map(diagram).join('');
   $('#dgBar').hidden=!$('#showDg').checked;
@@ -1049,6 +1061,8 @@ $('#listView').addEventListener('click',e=>{
 });
 
 /* ---------- App Android: importar desde un enlace y recibir «Compartir» ---------- */
+const BUILD='__BUILD__';
+$('#ver').textContent=BUILD.indexOf('__')===0?'web':'compilación '+BUILD;
 const NATIVE=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
 function parsePage(html){
   const doc=new DOMParser().parseFromString(html,'text/html'); let title='',artist='',text='';
